@@ -1,0 +1,6 @@
+{
+  "name": "VannaTechnically.ai",
+  "description": "Orange and black multimodal AI API studio with toggleable content filtering, exact character-length bounds, 20-image chat attachments, TXT/JSON file generation, and Chub.ai Character Card V2 building and analysis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
