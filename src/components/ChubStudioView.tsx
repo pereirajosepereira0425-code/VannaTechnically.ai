@@ -27,12 +27,14 @@ import type {
   ChubCardV2,
   ChubLocalReport,
   ImageAttachment,
+  LorebookMemoryEntry,
   StudioSettings,
 } from '../types';
 import {
   SAMPLE_CHUB_CARD,
   createBlankChubCard,
   ensureCompleteChubCard,
+  formatChubCardAsterisks,
   summarizeChubCardChanges,
   validateChubCard,
 } from '../utils/chub';
@@ -53,6 +55,7 @@ const STREAM_TRACKED_FIELDS = [
 ] as const;
 
 const REVISION_QUICK_FIXES = [
+  'Fix *action* asterisks & "dialogue" formatting',
   'More paragraphs in first_mes!',
   'Add a missing character & lorebook entry',
   'Make the dialogue sharper & funnier',
@@ -71,6 +74,7 @@ interface CardRevisionEntry {
 
 interface ChubStudioViewProps {
   settings: StudioSettings;
+  lorebook?: LorebookMemoryEntry[];
   importedJson?: string | null;
   onConsumeImportedJson?: () => void;
 }
@@ -79,6 +83,7 @@ type StudioTab = 'builder' | 'json' | 'generate' | 'analysis';
 
 export function ChubStudioView({
   settings,
+  lorebook = [],
   importedJson,
   onConsumeImportedJson,
 }: ChubStudioViewProps) {
@@ -319,6 +324,7 @@ export function ChubStudioView({
             changes: r.changes,
           })),
           includeLorebook,
+          lorebook,
           filterMode: settings.filterMode,
           model: settings.model,
         },
@@ -427,6 +433,7 @@ export function ChubStudioView({
         {
           concept,
           includeLorebook,
+          lorebook,
           filterMode: settings.filterMode,
           model: settings.model,
           images: refImages.map((img) => ({
@@ -588,6 +595,17 @@ export function ChubStudioView({
       flashNotice(`Guaranteed & filled missing fields: ${guaranteedFields.join(', ')}.`);
     } else {
       flashNotice('All core Chub.ai V2 fields (including first_mes) are already populated!');
+    }
+  };
+
+  const handleFixAsterisks = () => {
+    const targetCard = activeTab === 'json' ? validateChubCard(rawJson).card ?? card : card;
+    const { card: cleaned, fixedFields } = formatChubCardAsterisks(targetCard);
+    syncCardAndRaw(cleaned);
+    if (fixedFields.length > 0) {
+      flashNotice(`Fixed *action* asterisks in: ${fixedFields.join(', ')}.`);
+    } else {
+      flashNotice('Asterisks are already balanced and formatted for Chub.ai!');
     }
   };
 
@@ -833,6 +851,15 @@ export function ChubStudioView({
                         Stop
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={handleFixAsterisks}
+                      disabled={generatingFirstMes}
+                      title="Format *actions* in balanced single asterisks and keep &quot;dialogue&quot; outside"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-zinc-700 bg-zinc-900 text-[11px] font-medium text-zinc-200 hover:border-orange-500/50 hover:text-orange-200 disabled:opacity-50"
+                    >
+                      Fix *Asterisks*
+                    </button>
                     <button
                       type="button"
                       onClick={handleGenerateFirstMes}
@@ -1201,7 +1228,7 @@ export function ChubStudioView({
                   Guaranteed in every generated card (plus auto-fallback on rate limits)
                 </p>
                 <p className="text-[11px] font-mono text-zinc-300 leading-relaxed">
-                  name · description · personality · scenario · <span className="text-orange-400 font-semibold">first_mes</span> · mes_example (&lt;START&gt;) · 2+ alternate_greetings · system_prompt · post_history_instructions · creator_notes · tags{includeLorebook ? ' · character_book' : ''}
+                  name · description · personality · scenario · <span className="text-orange-400 font-semibold">first_mes</span> · mes_example (&lt;START&gt;) · 2+ alternate_greetings · system_prompt · post_history_instructions · creator_notes · tags{includeLorebook ? ' · character_book' : ''} · <span className="text-orange-300">*proper asterisks*</span>
                 </p>
               </div>
 
@@ -1663,16 +1690,26 @@ export function ChubStudioView({
             <h4 className="text-xs font-semibold text-zinc-200">
               Checks ({localReport.issues.length})
             </h4>
-            {localReport.issues.length > 0 && (
+            <div className="flex flex-col gap-1.5">
               <button
                 type="button"
-                onClick={handleGuaranteeMissingFields}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-orange-500/40 bg-orange-500/12 text-[11px] font-semibold text-orange-200 hover:bg-orange-500/20"
+                onClick={handleFixAsterisks}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-zinc-700 bg-zinc-900 text-[11px] font-semibold text-zinc-200 hover:border-orange-500/50 hover:text-orange-200 transition-colors"
               >
-                <Wand2 className="w-3 h-3" />
-                Auto-fill Missing Fields
+                <Sparkles className="w-3 h-3 text-orange-400" />
+                Fix *Asterisks* Formatting
               </button>
-            )}
+              {localReport.issues.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleGuaranteeMissingFields}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-orange-500/40 bg-orange-500/12 text-[11px] font-semibold text-orange-200 hover:bg-orange-500/20"
+                >
+                  <Wand2 className="w-3 h-3" />
+                  Auto-fill Missing Fields
+                </button>
+              )}
+            </div>
             {localReport.issues.length === 0 ? (
               <p className="text-xs text-zinc-400 flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-orange-400" />

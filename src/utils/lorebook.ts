@@ -1,4 +1,4 @@
-import type { ChubCharacterBook, LorebookMemoryEntry, WebSource } from '../types';
+import type { ChubCharacterBook, LorebookMemoryEntry, WebSource } from '../types.ts';
 
 const NOW_SEED = 1798061400000;
 
@@ -72,7 +72,128 @@ export const SEEDED_LOREBOOK_ENTRIES: LorebookMemoryEntry[] = [
     updatedAt: NOW_SEED,
     hitCount: 0,
   },
+  {
+    id: 'seed_sfp_overview',
+    name: 'Shining False Paradise — Series, Creator & Videos',
+    keys: [
+      'shining false paradise',
+      'shining: false paradise',
+      'shining false paradice',
+      'sfp',
+      'kid friendly',
+      'obi',
+      'ob_ob_e',
+      'obi5467',
+      'ilonglong',
+      'ilonglong_1231',
+      'no escape',
+      'basics in behavior',
+      'sfp episode 1',
+      'sfp episode 2',
+      'sfp episode 3',
+      'sfp videos',
+    ],
+    content:
+      'Shining False Paradise (abbreviated SFP; sometimes stylized "Shining False Paradice" and originally tied to / known as "Kid Friendly") is a South Korean indie web-animation, music-video, and original-character (OC) universe created by animator Obi (former handles include @ob_ob_e, obi5467, and DeviantArt ilonglong / ilonglong_1231). Visually and tonally, fans group it alongside indie horror/animation-meme communities such as Fundamental Paper Education (FPE / Basics in Behavior) and Dandy\'s World. Narrative storytelling unfolds through stylized animated shorts, vignettes, and music videos rather than traditional TV episodes—notably Episode 1, Episode 2 ("No Escape!"), Episode 3 segments, and the "Kid Friendly" theme/music video, plus fan compilations, character rankings, AMVs, and reupload playlists on YouTube. IMPORTANT ARCHIVAL STATUS: Obi later officially canceled Shining False Paradise, deleted the original YouTube channel and videos, and stepped away for privacy, so centralized Fandom wikis (including the Unofficial Shining False Paradise Wiki and Kid Friendly Wiki) were taken down out of respect for the creator. Be honest that the original deleted video files are not directly playable/streamable inside this app—never fabricate fake timestamps or fake episode scripts—while recalling every documented character, setting, theme, and community detail seamlessly, and using Google Search if asked about specific reuploads or newer fan discussions.',
+    enabled: true,
+    constant: false,
+    sourceType: 'seeded',
+    sources: [
+      { url: 'https://www.youtube.com', title: 'YouTube (SFP fan archives & reuploads)' },
+      { url: 'https://www.deviantart.com', title: 'DeviantArt (SFP creator history & fan art)' },
+    ],
+    createdAt: NOW_SEED,
+    updatedAt: NOW_SEED,
+    hitCount: 0,
+  },
+  {
+    id: 'seed_sfp_neverland',
+    name: 'Shining False Paradise — Neverland & Locations',
+    keys: [
+      'neverland',
+      'false paradise',
+      'oldy house',
+      'oldy family home',
+      'shining false paradise world',
+      'shining false paradise setting',
+      'shining false paradise places',
+      'sfp world',
+      'sfp lore',
+    ],
+    content:
+      'The world of Shining False Paradise is often referred to as Neverland—a deceptively bright, colorful, whimsical, and child-friendly dreamscape masking psychological horror and fatal danger. Its defining aesthetic contrast is a sunny, storybook-like "kid-friendly" surface hiding sinister, predatory, and cannibalistic threats underneath. Key recurring settings include the Oldy Family household (where Oldy, Cloo, and Callcat live together) and the surreal, seemingly safe neighborhood/community spaces patrolled by ordinary-looking figures like Mr. Clock, Darkmoon, and Clearsun. Across early episodes—including the tense pursuit and dread of "No Escape!"—premonitions and glimpses of a grim future crack the illusion, transforming Neverland from a cheerful paradise into a surreal trap of paranoia and survival.',
+    enabled: true,
+    constant: false,
+    sourceType: 'seeded',
+    createdAt: NOW_SEED,
+    updatedAt: NOW_SEED,
+    hitCount: 0,
+  },
+  {
+    id: 'seed_sfp_oldy_family',
+    name: 'Shining False Paradise — Oldy Family, Jasper, Hanli & Kkomi',
+    keys: [
+      'oldy',
+      'oldy family',
+      'cloo',
+      'callcat',
+      'jasper',
+      'hanli',
+      'kkomi',
+      'sfp characters',
+      'shining false paradise characters',
+    ],
+    content:
+      'Core documented characters from Obi\'s Shining False Paradise universe include:\n• Oldy — The young daughter and focal child protagonist of the Oldy Family, who navigates Neverland\'s unsettling world while trying to survive hidden threats and disturbing premonitions of a grim future.\n• Cloo — The cloud-like father figure of the Oldy Family.\n• Callcat — The mother figure of the Oldy Family household.\n• Jasper — A character linked in SFP lore/summaries to premonitions and uncovering the dark truths and future events hidden beneath Neverland\'s surface.\n• Hanli — A recurring character from Obi\'s SFP universe frequently featured in fan art, discussions, and roleplay cards.\n• Kkomi — Another notable recurring character/OC from Obi\'s SFP world and concept art.',
+    enabled: true,
+    constant: false,
+    sourceType: 'seeded',
+    createdAt: NOW_SEED,
+    updatedAt: NOW_SEED,
+    hitCount: 0,
+  },
+  {
+    id: 'seed_sfp_entities',
+    name: 'Shining False Paradise — Vecchioros, Mr. Clock, Darkmoon, Clearsun & Fan OCs',
+    keys: [
+      'vecchioros',
+      'mr. clock',
+      'mr clock',
+      'darkmoon',
+      'dark moon',
+      'clearsun',
+      'clear sun',
+      'miss cerise',
+      'pink lady',
+      'rose murderer',
+      'mr. funshow',
+      'mr funshow',
+      'dicebat',
+      'confetto',
+    ],
+    content:
+      'Prominent ominous entities, antagonists, and wider community OCs in Shining False Paradise:\n• Vecchioros — One of the most iconic canon SFP characters, widely noted as a towering male entity (around 400 cm tall) central to the project\'s darker, uncanny aesthetic.\n• Mr. Clock — Appears friendly or ordinary on the surface of Neverland, but hides darker, sinister/predatory (cannibalistic) intentions beneath the innocent facade.\n• Darkmoon (Dark Moon) — Another core smiling-facade entity tied to the series\' unsettling, predatory twist.\n• Clearsun — Paired thematically with Darkmoon and Mr. Clock as a seemingly cheerful figure concealing dark, violent undertones.\n• Notable Community / Fan-Wiki OCs (distinct from Obi\'s original canon cast): Miss Cerise ("The Pink Lady" / "Rose Murderer", recognized by her umbrella weapon and deceptive ladylike demeanor), Mr. Funshow, Dicebat, and Confetto, plus popular AU/swap iterations across DeviantArt, Castle, and chatbot communities.',
+    enabled: true,
+    constant: false,
+    sourceType: 'seeded',
+    createdAt: NOW_SEED,
+    updatedAt: NOW_SEED,
+    hitCount: 0,
+  },
 ];
+
+/**
+ * Ensures any newly introduced seeded Lorebook entries are added to an existing
+ * user-saved Lorebook without overwriting edits, researched entries, or hit counts.
+ */
+export function mergeMissingSeededLorebookEntries(
+  existing: LorebookMemoryEntry[]
+): LorebookMemoryEntry[] {
+  const existingIds = new Set(existing.map((e) => e.id));
+  const missing = SEEDED_LOREBOOK_ENTRIES.filter((seed) => !existingIds.has(seed.id));
+  if (missing.length === 0) return existing;
+  return [...existing, ...missing];
+}
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

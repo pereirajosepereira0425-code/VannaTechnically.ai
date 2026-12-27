@@ -6,6 +6,10 @@ import {
   ensureCompleteChubCard,
   estimateTokens,
   extractJsonString,
+  findAsteriskIssues,
+  formatChubAsterisks,
+  formatChubCardAsterisks,
+  formatChubMesExampleAsterisks,
   isLikelyChubCardObject,
   normalizeToChubV2,
   summarizeChubCardChanges,
@@ -124,4 +128,94 @@ test('summarizeChubCardChanges reports paragraph expansion, lorebook, and tag di
   assert.ok(summary.some((s) => s.includes('Added 1 lorebook entry')));
   assert.ok(summary.some((s) => s.includes('Updated tags')));
 });
+
+test('SAMPLE_CHUB_CARD has zero asterisk formatting warnings', () => {
+  const report = validateChubCard(SAMPLE_CHUB_CARD);
+  assert.equal(
+    report.issues.filter((i) => i.message.toLowerCase().includes('asterisk')).length,
+    0
+  );
+  // Idempotent: formatting the already clean sample changes nothing
+  const pass = formatChubCardAsterisks(SAMPLE_CHUB_CARD);
+  assert.deepEqual(pass.fixedFields, []);
+});
+
+test('findAsteriskIssues detects escaped, unclosed, spaced, quoted, bold, and missing asterisks', () => {
+  assert.ok(findAsteriskIssues('\\*smiles\\* "Hi."').some((m) => m.includes('escaped')));
+  assert.ok(findAsteriskIssues('*He leans in without closing.').some((m) => m.includes('Unpaired')));
+  assert.ok(findAsteriskIssues('* smiles softly * "Hi."').some((m) => m.includes('Space')));
+  assert.ok(findAsteriskIssues('*"Hello there."* *she waves.*').some((m) => m.includes('dialogue')));
+  assert.ok(findAsteriskIssues('**He walks across the dark room** "Stay."').some((m) => m.includes('double asterisks')));
+  assert.ok(findAsteriskIssues('Rain drums on the skylight while she checks the lock.').some((m) => m.includes('missing')));
+  // Clean separated action beats must NOT false-positive
+  assert.deepEqual(findAsteriskIssues('*First beat.* (pause) *Second beat.*'), []);
+  assert.deepEqual(findAsteriskIssues('*She grins.* "Got it." *Then she leaves.*'), []);
+});
+
+test('formatChubAsterisks repairs common Chub.ai formatting glitches cleanly', () => {
+  assert.equal(
+    formatChubAsterisks('\\* Vex smiles \\* "Nice to meet you."'),
+    '*Vex smiles* "Nice to meet you."'
+  );
+  assert.equal(
+    formatChubAsterisks('*Vex leans in "Hey there."'),
+    '*Vex leans in* "Hey there."'
+  );
+  assert.equal(
+    formatChubAsterisks('*"Don\'t touch that,"* *she warns.*'),
+    '"Don\'t touch that," *she warns.*'
+  );
+  assert.equal(
+    formatChubAsterisks('**He crosses the room slowly** "Stop right there."'),
+    '*He crosses the room slowly* "Stop right there."'
+  );
+  assert.equal(
+    formatChubAsterisks('Rain pounds the glass as Vex lights a match. "You\'re late." She slides a stool over.'),
+    '*Rain pounds the glass as Vex lights a match.* "You\'re late." *She slides a stool over.*'
+  );
+  assert.equal(
+    formatChubAsterisks('*She sighs softly and closes the ledger.'),
+    '*She sighs softly and closes the ledger.*'
+  );
+  assert.equal(
+    formatChubAsterisks('\\* Vex smiles softly \\* "Shutters were down." She taps the workbench.'),
+    '*Vex smiles softly* "Shutters were down." *She taps the workbench.*'
+  );
+});
+
+test('formatChubMesExampleAsterisks formats {{char}} lines while leaving <START> and {{user}} untouched', () => {
+  const raw = [
+    '<START>',
+    '{{user}}: Hey, why is the door locked?',
+    '{{char}}: Vex glances up from the bench. "Read the sign."',
+  ].join('\n');
+
+  const expected = [
+    '<START>',
+    '{{user}}: Hey, why is the door locked?',
+    '{{char}}: *Vex glances up from the bench.* "Read the sign."',
+  ].join('\n');
+
+  assert.equal(formatChubMesExampleAsterisks(raw), expected);
+});
+
+test('formatChubCardAsterisks updates card fields and clears validation warnings', () => {
+  const broken = structuredClone(SAMPLE_CHUB_CARD);
+  broken.data.first_mes = '\\* Vex tilts her goggles \\* "You\'re late." She taps the desk.';
+  broken.data.alternate_greetings = ['*Midday sparks burst behind her " Price doubled."'];
+  broken.data.mes_example = '<START>\n{{user}}: Hi\n{{char}}: She shrugs. "Whatever."';
+
+  const before = validateChubCard(broken);
+  assert.ok(before.issues.some((i) => i.message.toLowerCase().includes('asterisk')));
+
+  const { card: fixed, fixedFields } = formatChubCardAsterisks(broken);
+  assert.deepEqual(fixedFields, ['first_mes', 'alternate_greetings', 'mes_example']);
+
+  const after = validateChubCard(fixed);
+  assert.equal(
+    after.issues.filter((i) => i.message.toLowerCase().includes('asterisk')).length,
+    0
+  );
+});
+
 

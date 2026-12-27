@@ -1,5 +1,5 @@
-import type { GeneratedFile, OutputFormatMode } from '../types';
-import { isLikelyChubCardObject } from './chub';
+import type { GeneratedFile, OutputFormatMode } from '../types.ts';
+import { isLikelyChubCardObject } from './chub.ts';
 
 export function sanitizeFilename(name: string, fallbackExt: 'txt' | 'json'): string {
   const cleaned = name

@@ -83,7 +83,7 @@ export function ApiDocsView({ settings }: ApiDocsViewProps) {
       path: '/api/v1/web/scout',
       title: 'Screenshot & Crawl Same Domain',
       summary:
-        'Captures real PNG screenshots of a public website using headless Chromium, follows internal links strictly within the same domain (max 5 pages), and optionally analyzes screenshots with AI.',
+        'Captures real PNG screenshots of a public website using headless Chromium, follows internal links strictly within the same domain (pass any positive integer maxPages — no fixed limit), and optionally analyzes screenshots with AI.',
       sampleBody: {
         url: 'https://example.com',
         maxPages: 2,
@@ -153,7 +153,7 @@ export function ApiDocsView({ settings }: ApiDocsViewProps) {
       path: '/api/v1/chub/generate/stream',
       title: 'Live Streaming Chub V2 Generator (SSE)',
       summary:
-        'Streams raw chara_card_v2 JSON token-by-token as the AI builds the character, then validates and guarantees every required field (including first_mes) on the done event.',
+        'Streams raw chara_card_v2 JSON token-by-token as the AI builds the character, recalls matching Lorebook entries automatically (pass optional lorebook array), then validates and guarantees every required field (including first_mes) on the done event.',
       sampleBody: {
         concept: 'A cynical orbital salvage diver who trades haunted flight recorders for noodles.',
         includeLorebook: true,
@@ -180,7 +180,7 @@ export function ApiDocsView({ settings }: ApiDocsViewProps) {
       path: '/api/v1/chub/revise/stream',
       title: 'Reply & Revise Chub V2 Card (SSE)',
       summary:
-        'Takes the current Chub.ai V2 card plus user reply feedback (e.g. "add a rival character" or "more paragraphs in first_mes!"), streams the updated JSON live, and returns a plain-English diff summary.',
+        'Takes the current Chub.ai V2 card plus user reply feedback (e.g. "add a rival character" or "more paragraphs in first_mes!"), recalls matching Lorebook entries automatically (pass optional lorebook array), streams the updated JSON live, and returns a plain-English diff summary.',
       sampleBody: {
         feedback: 'Add a rival courier character named Kaito and expand first_mes with 2 more paragraphs.',
         includeLorebook: true,

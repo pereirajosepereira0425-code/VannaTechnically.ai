@@ -1,6 +1,7 @@
 import type { ScoutLink } from '../types.ts';
 
-export const MAX_SCOUT_PAGES = 5;
+// No fixed upper limit — user controls how many same-domain pages to crawl.
+export const MAX_SCOUT_PAGES: number | null = null;
 
 const BLOCKED_HOSTNAMES = new Set([
   'localhost',
@@ -252,10 +253,10 @@ export function buildScreenshotFilename(pageUrl: string, index = 0): string {
 }
 
 /**
- * Clamps maxPages strictly between 1 and MAX_SCOUT_PAGES (5).
+ * Normalizes maxPages to any positive integer (>= 1) with no artificial upper limit.
  */
 export function clampScoutPages(value: unknown): number {
   const num = Number(value);
-  if (!Number.isFinite(num)) return 1;
-  return Math.max(1, Math.min(MAX_SCOUT_PAGES, Math.floor(num)));
+  if (!Number.isFinite(num) || num < 1) return 1;
+  return Math.floor(num);
 }

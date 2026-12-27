@@ -129,12 +129,13 @@ const EXTRACT_PAGE_EXPR = `() => {
 
 /**
  * Visits a public URL with headless Chromium, takes PNG screenshots, and crawls
- * additional links strictly within the same domain up to maxPages (1..5).
+ * additional links strictly within the same domain up to maxPages (no fixed limit).
  */
 export async function scoutWebsiteDomain(options: {
   url: string;
   maxPages?: number;
   fullPage?: boolean;
+  signal?: AbortSignal;
 }): Promise<{
   startUrl: string;
   domain: string;
@@ -176,6 +177,10 @@ export async function scoutWebsiteDomain(options: {
 
   try {
     while (queue.length > 0 && pages.length < maxPages) {
+      if (options.signal?.aborted) {
+        warnings.push(`Crawl stopped by user after ${pages.length} page(s).`);
+        break;
+      }
       const targetUrl = queue.shift()!;
       const normKey = targetUrl.replace(/\/$/, '');
       if (visited.has(normKey)) continue;
@@ -256,14 +261,14 @@ export async function scoutWebsiteDomain(options: {
         const sameDomainLinks = extractSameDomainLinks(
           Array.isArray(extracted.links) ? extracted.links : [],
           finalCheck.normalized,
-          36
+          120
         );
 
         for (const link of sameDomainLinks) {
           const linkKey = link.url.replace(/\/$/, '');
           if (!visited.has(linkKey) && !allDiscoveredMap.has(linkKey)) {
             allDiscoveredMap.set(linkKey, link);
-            if (queue.length < 15) {
+            if (queue.length < Math.max(maxPages * 3, 40)) {
               queue.push(link.url);
             }
           }
@@ -303,7 +308,7 @@ export async function scoutWebsiteDomain(options: {
   // Filter out links that we already captured from the discovered pool
   const discoveredLinks = Array.from(allDiscoveredMap.values())
     .filter((l) => !visited.has(l.url.replace(/\/$/, '')))
-    .slice(0, 40);
+    .slice(0, 120);
 
   return {
     startUrl: parsedCheck.normalized,

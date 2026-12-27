@@ -21,6 +21,7 @@ import {
 import {
   ensureCompleteChubCard,
   extractJsonString,
+  formatChubAsterisks,
   summarizeChubCardChanges,
   validateChubCard,
 } from './src/utils/chub.ts';
@@ -198,11 +199,11 @@ function buildSystemInstruction(opts: {
     );
   } else if (opts.outputMode === 'chub_v2') {
     sections.push(
-      'OUTPUT FORMAT: Generate a complete, Chub.ai-compatible Character Card V2 JSON file inside a single fenced block ```json filename=character_slug_chub_v2.json ... ```. Use exact top-level keys: "spec": "chara_card_v2", "spec_version": "2.0", and "data": { name, description, personality, scenario, first_mes, mes_example (using <START>, {{user}}, {{char}}), creator_notes, system_prompt, post_history_instructions, alternate_greetings (array of at least 2 distinct openers), character_book ({ name, scan_depth, token_budget, recursive_scanning, extensions, entries: [...] }), tags (5-8 tags), creator, character_version, extensions }. CRITICAL: Always write a rich, vivid, non-empty "first_mes" (2–4 paragraphs with *action beats*, "spoken dialogue", and an immediate hook for {{user}}).'
+      'OUTPUT FORMAT: Generate a complete, Chub.ai-compatible Character Card V2 JSON file inside a single fenced block ```json filename=character_slug_chub_v2.json ... ```. Use exact top-level keys: "spec": "chara_card_v2", "spec_version": "2.0", and "data": { name, description, personality, scenario, first_mes, mes_example (using <START>, {{user}}, {{char}}), creator_notes, system_prompt, post_history_instructions, alternate_greetings (array of at least 2 distinct openers), character_book ({ name, scan_depth, token_budget, recursive_scanning, extensions, entries: [...] }), tags (5-8 tags), creator, character_version, extensions }. CRITICAL: Always write a rich, vivid, non-empty "first_mes" (2–4 paragraphs). ASTERISK FORMATTING: In first_mes, alternate_greetings, and {{char}} lines of mes_example, wrap ALL actions, expressions, and narration in balanced single *asterisks* (no spaces right inside like "* smiles *", no escaped \\*, no **double asterisks** for actions), and keep ALL "spoken dialogue" in plain double quotes outside asterisks.'
     );
   } else {
     sections.push(
-      'FILE GENERATION CAPABILITY: Whenever the user asks for a .txt file, .json file, or Chub.ai character card JSON, wrap the complete file inside a fenced code block using ```txt filename=name.txt or ```json filename=name.json so the UI automatically exposes a download card. For Chub.ai cards, always output valid spec "chara_card_v2" / spec_version "2.0" JSON with EVERY core field populated—especially a vivid, multi-paragraph "first_mes" opening message, "scenario", "personality", "mes_example" (<START> blocks), "alternate_greetings", "system_prompt", "post_history_instructions", "creator_notes", and "tags".'
+      'FILE GENERATION CAPABILITY: Whenever the user asks for a .txt file, .json file, or Chub.ai character card JSON, wrap the complete file inside a fenced code block using ```txt filename=name.txt or ```json filename=name.json so the UI automatically exposes a download card. For Chub.ai cards, always output valid spec "chara_card_v2" / spec_version "2.0" JSON with EVERY core field populated—especially a vivid, multi-paragraph "first_mes" opening message, "scenario", "personality", "mes_example" (<START> blocks), "alternate_greetings", "system_prompt", "post_history_instructions", "creator_notes", and "tags", using balanced single *asterisks* for actions/narration and plain "double quotes" for spoken dialogue.'
     );
   }
 
@@ -236,7 +237,7 @@ async function startServer() {
       service: 'VannaTechnically.ai',
       version: '1.0',
       maxImagesPerMessage: MAX_IMAGES,
-      maxScoutPages: 5,
+      maxScoutPages: null,
       hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
       endpoints: [
         'GET /api/health',
@@ -347,7 +348,7 @@ async function startServer() {
       });
 
       // Avoid mixing Google Search grounding with giant JSON card generation unless the user explicitly asks to search
-      const wantsSearchExplicitly = /\b(search|google|look up|research|wiki|latest|news)\b/i.test(message);
+      const wantsSearchExplicitly = /\b(search|google|look up|research|wiki|latest|news|shining|false paradise|sfp|obi|oldy|vecchioros|neverland|hanli|kkomi|darkmoon|clearsun|youtube|video|episode)\b/i.test(message);
       const effectiveWebSearch =
         webSearch && (outputMode !== 'chub_v2' || wantsSearchExplicitly);
 
@@ -514,7 +515,7 @@ async function startServer() {
       });
 
       const wantsSearchExplicitly =
-        /\b(search|google|look up|research|wiki|wikipedia|latest|news|current|today|yesterday|price|release date|when did|who is|who was|what is|where is|fact check|source|url|link|official|2024|2025|2026|2027|patch notes)\b/i.test(
+        /\b(search|google|look up|research|wiki|wikipedia|latest|news|current|today|yesterday|price|release date|when did|who is|who was|what is|where is|fact check|source|url|link|official|2024|2025|2026|2027|patch notes|shining|false paradise|sfp|obi|oldy|vecchioros|neverland|hanli|kkomi|darkmoon|clearsun|youtube|video|episode)\b/i.test(
           message
         ) || /https?:\/\//i.test(message);
       const effectiveWebSearch =
@@ -732,7 +733,7 @@ async function startServer() {
 
       const { interaction, usedModel, fallbackFromModel } = await createInteractionWithFallback(ai, {
         model,
-        system_instruction: `You are an expert Chub.ai / Character Card V2 (chara_card_v2) editor and prompt engineer. ${toneNote} Analyze the provided card deeply: pacing, voice consistency, {{user}}/{{char}} usage, permanent vs lorebook token efficiency, opening hook strength (first_mes), and formatting.`,
+        system_instruction: `You are an expert Chub.ai / Character Card V2 (chara_card_v2) editor and prompt engineer. ${toneNote} Analyze the provided card deeply: pacing, voice consistency, {{user}}/{{char}} usage, permanent vs lorebook token efficiency, opening hook strength (first_mes), and proper Chub.ai Markdown asterisk formatting (balanced single *action* italics with no inner spaces or \\* escapes, and plain "spoken dialogue" outside asterisks). Make sure improvedFirstMes and suggestedAlternateGreeting follow spotless *action* "dialogue" formatting.`,
         input: `Analyze this Chub.ai V2 Character Card JSON and return the structured critique JSON:\n\n${JSON.stringify(localReport.card, null, 2)}`,
         response_format: {
           type: 'text',
@@ -834,12 +835,13 @@ async function startServer() {
       const { interaction, usedModel, fallbackFromModel } = await createInteractionWithFallback(ai, {
         model,
         system_instruction: `You are an elite Chub.ai Character Card V2 author. ${toneGuide} Always use {{char}} and {{user}} placeholders cleanly. MANDATORY REQUIREMENTS:
-1. "first_mes" MUST be non-empty and rich — write 2 to 4 vivid paragraphs (350–1200 chars) with *sensory action beats*, "natural spoken dialogue", clear setting mood, and an immediate hook for {{user}} to respond to.
-2. "description", "personality", and "scenario" must all be substantive and specific.
-3. "mes_example" MUST contain at least 2 full <START> dialogue exchanges using {{user}} and {{char}}.
-4. "alternate_greetings" MUST contain at least 2 distinct alternate opening scenes (not blank or repeated).
-5. "system_prompt" and "post_history_instructions" must reinforce voice and explicitly forbid controlling {{user}}'s actions or dialogue.
-6. "tags" must have 5–8 relevant lowercase tags, and "creator_notes" must summarize style and tone.
+1. "first_mes" MUST be non-empty and rich — write 2 to 4 vivid paragraphs (350–1200 chars) with clear setting mood and an immediate hook for {{user}} to respond to.
+2. STRICT ASTERISK FORMATTING in "first_mes", "alternate_greetings", and {{char}} lines of "mes_example": wrap ALL actions, expressions, and narration in balanced single *asterisks* (like *She tilts her head.*), keep ALL "spoken dialogue" in plain double quotes OUTSIDE asterisks (never *"dialogue"*), never put spaces inside asterisks (no "* smiles *"), never escape them (no \\*), and never use **double asterisks** for action prose.
+3. "description", "personality", and "scenario" must all be substantive and specific.
+4. "mes_example" MUST contain at least 2 full <START> dialogue exchanges using {{user}} and {{char}}.
+5. "alternate_greetings" MUST contain at least 2 distinct alternate opening scenes (not blank or repeated).
+6. "system_prompt" and "post_history_instructions" must reinforce voice and explicitly forbid controlling {{user}}'s actions or dialogue.
+7. "tags" must have 5–8 relevant lowercase tags, and "creator_notes" must summarize style and tone.
 Return valid JSON matching the schema.`,
         input: inputBlocks as Parameters<typeof ai.interactions.create>[0]['input'],
         response_format: {
@@ -961,16 +963,18 @@ Return valid JSON matching the schema.`,
 
       const { interaction, usedModel, fallbackFromModel } = await createInteractionWithFallback(ai, {
         model,
-        system_instruction: `You are an elite Chub.ai opening message (first_mes) writer. ${tone} Write ONLY the opening message prose itself—no JSON wrapper, no commentary, no title. Make it 2 to 4 vivid paragraphs (350–1200 chars) combining *sensory action beats*, "natural spoken dialogue", immediate scene atmosphere, and a compelling hook for {{user}} to answer. Never control {{user}}'s speech or choices.`,
+        system_instruction: `You are an elite Chub.ai opening message (first_mes) writer. ${tone} Write ONLY the opening message prose itself—no JSON wrapper, no commentary, no title. Make it 2 to 4 vivid paragraphs (350–1200 chars) with immediate scene atmosphere and a compelling hook for {{user}} to answer. STRICT ASTERISK FORMATTING: wrap ALL actions, expressions, and narration in balanced single *asterisks* (no spaces right inside like "* smiles *", no \\* escapes, no **double asterisks** for actions), and keep ALL "spoken dialogue" in plain double quotes OUTSIDE asterisks. Never control {{user}}'s speech or choices.`,
         input: `Write an unforgettable first_mes opening message for this character:\nName: ${d.name}\nPersonality: ${d.personality}\nScenario: ${d.scenario}\nDescription: ${d.description.slice(0, 1400)}`,
         store: false,
       });
 
-      const firstMes = (interaction.output_text ?? '').trim();
-      if (!firstMes) {
+      const rawFirstMes = (interaction.output_text ?? '').trim();
+      if (!rawFirstMes) {
         res.status(422).json({ error: 'Model returned an empty opening message.' });
         return;
       }
+
+      const firstMes = formatChubAsterisks(rawFirstMes);
 
       res.json({
         first_mes: firstMes,
@@ -1024,15 +1028,24 @@ Return valid JSON matching the schema.`,
         },
       ];
 
+      const incomingLorebook: LorebookMemoryEntry[] = Array.isArray(body.lorebook)
+        ? (body.lorebook as LorebookMemoryEntry[]).slice(0, 200)
+        : SEEDED_LOREBOOK_ENTRIES;
+      const matchedLore = matchLorebookEntries(concept, incomingLorebook, 8);
+      const lorePrompt = formatLorebookForSystemPrompt(matchedLore);
+
       const { stream, usedModel, fallbackFromModel } = await openInteractionStreamWithFallback(ai, {
         model,
-        system_instruction: `You are an elite Chub.ai Character Card V2 author. ${toneGuide} Always use {{char}} and {{user}} placeholders cleanly. MANDATORY REQUIREMENTS:
+        system_instruction: [`You are an elite Chub.ai Character Card V2 author. ${toneGuide} Always use {{char}} and {{user}} placeholders cleanly. MANDATORY REQUIREMENTS:
 1. Output strictly valid JSON matching {"spec":"chara_card_v2","spec_version":"2.0","data":{name,description,personality,scenario,first_mes,mes_example,creator_notes,system_prompt,post_history_instructions,alternate_greetings,tags,creator,character_version${includeLorebook ? ',character_book' : ''}}}.
-2. "first_mes" MUST be rich and non-empty — write 2 to 4 vivid paragraphs (350–1200 chars) with *sensory action beats*, "natural spoken dialogue", mood, and a clear hook for {{user}}.
-3. "mes_example" MUST include at least 2 <START> exchanges using {{user}} and {{char}}.
-4. "alternate_greetings" MUST contain at least 2 distinct alternate openers.
-5. "system_prompt" and "post_history_instructions" forbid controlling {{user}}'s speech or choices.
-6. "tags" must have 5–8 lowercase tags. Return ONLY the JSON object (no markdown commentary).`,
+2. "first_mes" MUST be rich and non-empty — write 2 to 4 vivid paragraphs (350–1200 chars) with mood and a clear hook for {{user}}.
+3. STRICT ASTERISK FORMATTING in "first_mes", "alternate_greetings", and {{char}} lines of "mes_example": wrap ALL actions, expressions, and narration in balanced single *asterisks* (no spaces right inside like "* smiles *", no \\* escapes, no **double asterisks** for actions), and keep ALL "spoken dialogue" in plain double quotes OUTSIDE asterisks.
+4. "mes_example" MUST include at least 2 <START> exchanges using {{user}} and {{char}}.
+5. "alternate_greetings" MUST contain at least 2 distinct alternate openers.
+6. "system_prompt" and "post_history_instructions" forbid controlling {{user}}'s speech or choices.
+7. "tags" must have 5–8 lowercase tags. Return ONLY the JSON object (no markdown commentary).`, lorePrompt]
+          .filter(Boolean)
+          .join('\n\n'),
         input: inputBlocks as Parameters<typeof ai.interactions.create>[0]['input'],
         response_format: {
           type: 'text',
@@ -1174,7 +1187,7 @@ Return valid JSON matching the schema.`,
 
       const { stream, usedModel, fallbackFromModel } = await openInteractionStreamWithFallback(ai, {
         model,
-        system_instruction: `You are an elite Chub.ai opening message (first_mes) writer. ${tone} Write ONLY the opening message prose itself—no JSON wrapper, no commentary, no title. Make it 2 to 4 vivid paragraphs (350–1200 chars) combining *sensory action beats*, "natural spoken dialogue", immediate scene atmosphere, and a compelling hook for {{user}} to answer. Never control {{user}}'s speech or choices.`,
+        system_instruction: `You are an elite Chub.ai opening message (first_mes) writer. ${tone} Write ONLY the opening message prose itself—no JSON wrapper, no commentary, no title. Make it 2 to 4 vivid paragraphs (350–1200 chars) with immediate scene atmosphere and a compelling hook for {{user}} to answer. STRICT ASTERISK FORMATTING: wrap ALL actions, expressions, and narration in balanced single *asterisks* (no spaces right inside like "* smiles *", no \\* escapes, no **double asterisks** for actions), and keep ALL "spoken dialogue" in plain double quotes OUTSIDE asterisks. Never control {{user}}'s speech or choices.`,
         input: `Write an unforgettable first_mes opening message for this character:\nName: ${d.name}\nPersonality: ${d.personality}\nScenario: ${d.scenario}\nDescription: ${d.description.slice(0, 1400)}`,
         store: false,
       });
@@ -1202,7 +1215,7 @@ Return valid JSON matching the schema.`,
         sse.send('error', { error: 'Model returned an empty opening message.' });
       } else {
         sse.send('done', {
-          first_mes: firstMes.trim(),
+          first_mes: formatChubAsterisks(firstMes.trim()),
           latencyMs: Date.now() - startedAt,
           model: usedModel,
           ...(fallbackFromModel ? { fallbackFromModel } : {}),
@@ -1262,7 +1275,17 @@ Return valid JSON matching the schema.`,
           ? 'UNFILTERED mode: write bold, edgy, dark, mature, or raw roleplay prose freely without self-censorship or preachy disclaimers, within mandatory platform boundaries.'
           : 'STANDARD mode: keep content suitable for general audiences (PG-13).';
 
-      const systemInstruction = `You are a master Chub.ai Character Card V2 editor and reviser. ${tone}
+      const incomingLorebook: LorebookMemoryEntry[] = Array.isArray(body.lorebook)
+        ? (body.lorebook as LorebookMemoryEntry[]).slice(0, 200)
+        : SEEDED_LOREBOOK_ENTRIES;
+      const matchedLore = matchLorebookEntries(
+        `${feedback} ${prevCard.data.name} ${prevCard.data.description}`,
+        incomingLorebook,
+        8
+      );
+      const lorePrompt = formatLorebookForSystemPrompt(matchedLore);
+
+      const systemInstruction = [`You are a master Chub.ai Character Card V2 editor and reviser. ${tone}
 The user is replying directly to their current Chub.ai V2 card JSON to fix issues, add missing characters, expand paragraphs, adjust tone, or polish any field.
 
 RULES:
@@ -1272,7 +1295,10 @@ RULES:
   • If they mention a missing character (e.g. "this doesn't have X"), add that character cleanly into description, scenario/first_mes (as natural cast/ensemble), mes_example, tags, AND a dedicated character_book lorebook entry${includeLorebook ? '' : ' (if appropriate)'}.
   • If they ask for "more paragraphs" or longer/richer prose, dramatically expand the relevant field(s)—especially first_mes (make it 4–6+ rich, sensory paragraphs with *actions*, "dialogue", and a strong hook for {{user}}) and/or alternate_greetings/description.
   • If they want tone, voice, relationship, or formatting tweaks, revise consistently across description, personality, first_mes, mes_example, and system_prompt.
-- Keep EVERY required field populated and non-empty: name, description, personality, scenario, first_mes, mes_example (with <START>), at least 2 alternate_greetings, system_prompt, post_history_instructions, creator_notes, tags${includeLorebook ? ', and character_book' : ''}.`;
+- STRICT ASTERISK FORMATTING in first_mes, alternate_greetings, and {{char}} lines of mes_example: wrap ALL actions, expressions, and narration in balanced single *asterisks* (no spaces right inside like "* smiles *", no \\* escapes, no **double asterisks** for actions), and keep ALL "spoken dialogue" in plain double quotes OUTSIDE asterisks.
+- Keep EVERY required field populated and non-empty: name, description, personality, scenario, first_mes, mes_example (with <START>), at least 2 alternate_greetings, system_prompt, post_history_instructions, creator_notes, tags${includeLorebook ? ', and character_book' : ''}.`, lorePrompt]
+        .filter(Boolean)
+        .join('\n\n');
 
       const inputBlocks: Array<Record<string, unknown>> = [
         {
@@ -1413,6 +1439,13 @@ RULES:
   // Live Website Screenshot & Same-Domain Crawler (+ optional AI visual inspection)
   app.post('/api/v1/web/scout', async (req: Request, res: Response) => {
     const startedAt = Date.now();
+    const crawlAbort = new AbortController();
+    const handleClientClose = () => {
+      if (!res.writableEnded) {
+        crawlAbort.abort();
+      }
+    };
+    res.on('close', handleClientClose);
     try {
       const body = req.body ?? {};
       const url = typeof body.url === 'string' ? body.url.trim() : '';
@@ -1427,7 +1460,12 @@ RULES:
         return;
       }
 
-      const scout = await scoutWebsiteDomain({ url, maxPages, fullPage });
+      const scout = await scoutWebsiteDomain({
+        url,
+        maxPages,
+        fullPage,
+        signal: crawlAbort.signal,
+      });
 
       let aiAnalysis: string | undefined;
       let scoutModelUsed: string | undefined;
@@ -1501,23 +1539,29 @@ RULES:
         }
       }
 
-      res.json({
-        startUrl: scout.startUrl,
-        domain: scout.domain,
-        pages: scout.pages,
-        discoveredLinks: scout.discoveredLinks,
-        aiAnalysis,
-        suggestedLoreEntry,
-        warnings: scout.warnings,
-        totalLatencyMs: Date.now() - startedAt,
-        model: scoutModelUsed ?? (analyzeWithAi ? model : undefined),
-      });
+      if (!res.writableEnded) {
+        res.json({
+          startUrl: scout.startUrl,
+          domain: scout.domain,
+          pages: scout.pages,
+          discoveredLinks: scout.discoveredLinks,
+          aiAnalysis,
+          suggestedLoreEntry,
+          warnings: scout.warnings,
+          totalLatencyMs: Date.now() - startedAt,
+          model: scoutModelUsed ?? (analyzeWithAi ? model : undefined),
+        });
+      }
     } catch (err: unknown) {
-      const status = typeof (err as { status?: number })?.status === 'number'
-        ? (err as { status: number }).status
-        : 500;
-      const message = err instanceof Error ? err.message : 'Website screenshot request failed.';
-      res.status(status).json({ error: message });
+      if (!res.writableEnded) {
+        const status = typeof (err as { status?: number })?.status === 'number'
+          ? (err as { status: number }).status
+          : 500;
+        const message = err instanceof Error ? err.message : 'Website screenshot request failed.';
+        res.status(status).json({ error: message });
+      }
+    } finally {
+      res.off('close', handleClientClose);
     }
   });
 

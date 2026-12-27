@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   Camera,
@@ -11,6 +11,7 @@ import {
   Maximize2,
   MessageSquarePlus,
   Sparkles,
+  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import type {
 } from '../types';
 import {
   buildScreenshotFilename,
+  clampScoutPages,
   isSameDomainUrl,
   parseAndValidatePublicUrl,
 } from '../utils/webScout';
@@ -55,9 +57,10 @@ export function WebScoutView({
   onSaveToLorebook,
 }: WebScoutViewProps) {
   const [urlInput, setUrlInput] = useState('https://example.com');
-  const [maxPages, setMaxPages] = useState<number>(2);
+  const [maxPagesInput, setMaxPagesInput] = useState<string>('2');
   const [fullPage, setFullPage] = useState(false);
   const [analyzeWithAi, setAnalyzeWithAi] = useState(true);
+  const scoutAbortRef = useRef<AbortController | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
   const [visitingLinkUrl, setVisitingLinkUrl] = useState<string | null>(null);
@@ -79,9 +82,19 @@ export function WebScoutView({
     setTimeout(() => setNotice(null), 3200);
   };
 
+  const parsedMaxPages = clampScoutPages(maxPagesInput);
+
+  const handleStopScout = () => {
+    scoutAbortRef.current?.abort();
+    scoutAbortRef.current = null;
+  };
+
   const runScout = async (targetUrl: string, opts?: { appendToSession?: boolean; overrideMaxPages?: number }) => {
     const append = opts?.appendToSession === true;
-    const pagesLimit = opts?.overrideMaxPages ?? maxPages;
+    const pagesLimit = opts?.overrideMaxPages ?? clampScoutPages(maxPagesInput);
+    if (!append && opts?.overrideMaxPages === undefined) {
+      setMaxPagesInput(String(pagesLimit));
+    }
 
     const validated = parseAndValidatePublicUrl(targetUrl);
     if (!validated.ok) {
@@ -103,10 +116,14 @@ export function WebScoutView({
       setIsLoading(true);
     }
 
+    const controller = new AbortController();
+    scoutAbortRef.current = controller;
+
     try {
       const res = await fetch('/api/v1/web/scout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           url: validated.normalized,
           maxPages: pagesLimit,
@@ -154,7 +171,7 @@ export function WebScoutView({
               map.set(k, l);
             }
           }
-          return Array.from(map.values()).slice(0, 48);
+          return Array.from(map.values()).slice(0, 120);
         });
 
         if (data.aiAnalysis) {
@@ -174,8 +191,19 @@ export function WebScoutView({
         flashNotice(`Captured ${data.pages.length} screenshot(s) from ${data.domain}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Network error capturing website screenshots.');
+      const isAbort =
+        err instanceof DOMException
+          ? err.name === 'AbortError'
+          : err instanceof Error && err.name === 'AbortError';
+      if (isAbort) {
+        flashNotice('Stopped Web Scout crawl.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Network error capturing website screenshots.');
+      }
     } finally {
+      if (scoutAbortRef.current === controller) {
+        scoutAbortRef.current = null;
+      }
       setIsLoading(false);
       setVisitingLinkUrl(null);
     }
@@ -287,37 +315,52 @@ export function WebScoutView({
               />
             </div>
 
-            <button
-              type="button"
-              onClick={() => void runScout(urlInput, { appendToSession: false })}
-              disabled={isLoading || Boolean(visitingLinkUrl) || !urlInput.trim()}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 disabled:bg-zinc-800 disabled:text-zinc-500 text-zinc-950 font-semibold text-xs whitespace-nowrap shrink-0 transition-colors"
-            >
-              {isLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Camera className="w-4 h-4" />
+            <div className="flex items-center gap-2 shrink-0">
+              {isLoading && (
+                <button
+                  type="button"
+                  onClick={handleStopScout}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-orange-500/50 bg-orange-500/15 hover:bg-orange-500/25 text-orange-200 font-semibold text-xs whitespace-nowrap transition-colors"
+                >
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                  Stop
+                </button>
               )}
-              {isLoading ? 'Capturing...' : 'Screenshot & Explore'}
-            </button>
+              <button
+                type="button"
+                onClick={() => void runScout(urlInput, { appendToSession: false })}
+                disabled={isLoading || Boolean(visitingLinkUrl) || !urlInput.trim()}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 disabled:bg-zinc-800 disabled:text-zinc-500 text-zinc-950 font-semibold text-xs whitespace-nowrap shrink-0 transition-colors"
+              >
+                {isLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Camera className="w-4 h-4" />
+                )}
+                {isLoading ? 'Capturing...' : 'Screenshot & Explore'}
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-300">
               <label className="inline-flex items-center gap-2">
                 <span className="text-zinc-400">Same-domain pages:</span>
-                <select
-                  value={maxPages}
-                  onChange={(e) => setMaxPages(Number(e.target.value))}
-                  aria-label="Maximum same-domain pages to crawl"
-                  className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-100 focus:outline-none focus:border-orange-500"
-                >
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <option key={n} value={n}>
-                      {n} {n === 1 ? 'page' : 'pages'}
-                    </option>
-                  ))}
-                </select>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  inputMode="numeric"
+                  value={maxPagesInput}
+                  onChange={(e) => setMaxPagesInput(e.target.value)}
+                  onBlur={() => setMaxPagesInput(String(clampScoutPages(maxPagesInput)))}
+                  aria-label="Number of same-domain pages to crawl (no limit)"
+                  placeholder="Any #"
+                  className="w-20 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-100 tabular-nums focus:outline-none focus:border-orange-500"
+                />
+                <span className="text-[11px] text-zinc-500 hidden sm:inline">
+                  No limit — stops when the domain runs out of new links.
+                </span>
               </label>
 
               <label className="inline-flex items-center gap-2 cursor-pointer">
@@ -393,8 +436,16 @@ export function WebScoutView({
               Launching headless Chromium, capturing screenshot(s), and crawling same-domain links...
             </p>
             <p className="text-xs text-zinc-500 font-mono">
-              Up to {maxPages} page{maxPages > 1 ? 's' : ''} · {fullPage ? 'Full page' : '1280×720 viewport'}
+              Up to {parsedMaxPages} page{parsedMaxPages > 1 ? 's' : ''} · {fullPage ? 'Full page' : '1280×720 viewport'}
             </p>
+            <button
+              type="button"
+              onClick={handleStopScout}
+              className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-orange-500/45 bg-orange-500/12 hover:bg-orange-500/20 text-xs font-medium text-orange-200 transition-colors"
+            >
+              <Square className="w-3 h-3 fill-current" />
+              Stop Crawl
+            </button>
           </div>
         )}
 
@@ -525,14 +576,21 @@ export function WebScoutView({
                       type="button"
                       onClick={() =>
                         onSendScreenshotsToChat(
-                          pages,
-                          `Inspect these ${pages.length} screenshot(s) from ${activeDomain} (${pages.map((p) => p.url).join(', ')}) and tell me what you see.`
+                          pages.slice(0, 20),
+                          `Inspect these ${Math.min(pages.length, 20)} screenshot(s) from ${activeDomain} (${pages.slice(0, 20).map((p) => p.url).join(', ')}) and tell me what you see.`
                         )
+                      }
+                      title={
+                        pages.length > 20
+                          ? `Chat attaches up to 20 images per message (Web Scout keeps all ${pages.length} screenshots here).`
+                          : undefined
                       }
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-orange-500/40 bg-orange-500/12 text-xs font-medium text-orange-200 hover:bg-orange-500/20"
                     >
                       <MessageSquarePlus className="w-3.5 h-3.5" />
-                      Send {pages.length > 1 ? `All ${pages.length}` : 'Screenshot'} to Chat
+                      {pages.length > 20
+                        ? `Send First 20 of ${pages.length} to Chat`
+                        : `Send ${pages.length > 1 ? `All ${pages.length}` : 'Screenshot'} to Chat`}
                     </button>
                     <button
                       type="button"

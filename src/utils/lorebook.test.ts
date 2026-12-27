@@ -7,6 +7,7 @@ import {
   formatLorebookForSystemPrompt,
   isSafeHttpUrl,
   matchLorebookEntries,
+  mergeMissingSeededLorebookEntries,
   parseStructuredResearchResponse,
   sanitizeWebSources,
   upsertLorebookEntry,
@@ -28,6 +29,26 @@ test('matches lorebook entries dynamically when keywords are mentioned', () => {
 
   const noMatch = matchLorebookEntries('how do I boil pasta cleanly?', SEEDED_LOREBOOK_ENTRIES);
   assert.equal(noMatch.length, 0);
+
+  const sfpMatches = matchLorebookEntries(
+    'tell me about Vecchioros, Oldy, Neverland, and No Escape in Shining False Paradise',
+    SEEDED_LOREBOOK_ENTRIES
+  );
+  assert.ok(sfpMatches.some((e) => e.id === 'seed_sfp_overview'));
+  assert.ok(sfpMatches.some((e) => e.id === 'seed_sfp_neverland'));
+  assert.ok(sfpMatches.some((e) => e.id === 'seed_sfp_oldy_family'));
+  assert.ok(sfpMatches.some((e) => e.id === 'seed_sfp_entities'));
+});
+
+test('mergeMissingSeededLorebookEntries adds new seeds while preserving existing entries', () => {
+  const oldSaved = SEEDED_LOREBOOK_ENTRIES.filter((e) => e.id === 'seed_pokemon').map((e) => ({
+    ...e,
+    hitCount: 7,
+  }));
+  const merged = mergeMissingSeededLorebookEntries(oldSaved);
+  assert.equal(merged.length, SEEDED_LOREBOOK_ENTRIES.length);
+  assert.equal(merged.find((e) => e.id === 'seed_pokemon')?.hitCount, 7);
+  assert.ok(merged.some((e) => e.id === 'seed_sfp_overview'));
 });
 
 test('respects disabled entries and constant entries', () => {

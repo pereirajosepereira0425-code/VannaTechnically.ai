@@ -4,7 +4,7 @@ import type {
   ChubLocalReport,
   ChubLorebookEntry,
   ChubValidationIssue,
-} from '../types';
+} from '../types.ts';
 
 export function estimateTokens(text: string): number {
   const cleaned = text.trim();
@@ -238,7 +238,7 @@ export function validateChubCard(input: string | unknown): ChubLocalReport {
     issues.push({
       severity: 'warning',
       field: 'data.first_mes',
-      message: `Opening message (first_mes) is short (${d.first_mes.trim().length} chars). Aim for 2–4 vivid paragraphs (250–1000+ chars) with action beats and dialogue.`,
+      message: `Opening message (first_mes) is short (${d.first_mes.trim().length} chars). Aim for 2–4 vivid paragraphs (250–1000+ chars) with *action beats* and "dialogue".`,
     });
   } else if (!/["“”]/.test(d.first_mes) && !/\*/.test(d.first_mes)) {
     issues.push({
@@ -246,6 +246,11 @@ export function validateChubCard(input: string | unknown): ChubLocalReport {
       field: 'data.first_mes',
       message: 'Tip: include *action beats* and "spoken dialogue" inside first_mes to anchor the bot\'s style on turn 1.',
     });
+  }
+  if (d.first_mes.trim()) {
+    for (const msg of findAsteriskIssues(d.first_mes)) {
+      issues.push({ severity: 'warning', field: 'data.first_mes', message: msg });
+    }
   }
   if (!d.scenario.trim()) {
     issues.push({ severity: 'warning', field: 'data.scenario', message: 'Scenario is empty — setting immediate context helps prevent aimless openings.' });
@@ -276,6 +281,9 @@ export function validateChubCard(input: string | unknown): ChubLocalReport {
         message: 'Consider using {{char}} and {{user}} placeholders inside mes_example.',
       });
     }
+    for (const msg of findMesExampleAsteriskIssues(d.mes_example)) {
+      issues.push({ severity: 'warning', field: 'data.mes_example', message: msg });
+    }
   }
   if (!d.system_prompt.trim()) {
     issues.push({ severity: 'info', field: 'data.system_prompt', message: 'No system_prompt defined — adding one prevents {{user}}-puppeteering and locks tone.' });
@@ -296,6 +304,15 @@ export function validateChubCard(input: string | unknown): ChubLocalReport {
   } else if (d.alternate_greetings.length < 2) {
     issues.push({ severity: 'info', field: 'data.alternate_greetings', message: 'Add at least 1 more alternate greeting for richer replayability.' });
   }
+  d.alternate_greetings.forEach((greeting, idx) => {
+    for (const msg of findAsteriskIssues(greeting)) {
+      issues.push({
+        severity: 'warning',
+        field: `data.alternate_greetings[${idx}]`,
+        message: msg,
+      });
+    }
+  });
 
   const fieldLengths: Record<string, number> = {
     name: d.name.length,
@@ -624,28 +641,353 @@ export function ensureCompleteChubCard(
       }
     : undefined;
 
+  const builtCard: ChubCardV2 = {
+    spec: 'chara_card_v2',
+    spec_version: '2.0',
+    data: {
+      ...d,
+      name,
+      description,
+      personality,
+      scenario,
+      first_mes: firstMes,
+      mes_example: mesExample,
+      creator_notes: creatorNotes,
+      system_prompt: systemPrompt,
+      post_history_instructions: postHistory,
+      alternate_greetings: alternateGreetings,
+      ...(characterBook ? { character_book: characterBook } : {}),
+      tags,
+      creator: d.creator.trim() || 'VannaTechnically.ai',
+      character_version: d.character_version.trim() || '2.0',
+      extensions: d.extensions ?? {},
+    },
+  };
+
+  const asteriskPass = formatChubCardAsterisks(builtCard);
+  for (const field of asteriskPass.fixedFields) {
+    if (!repaired.includes(field)) {
+      repaired.push(`${field} (*asterisks*)`);
+    }
+  }
+
   return {
     guaranteedFields: repaired,
+    card: asteriskPass.card,
+  };
+}
+
+/**
+ * Inspects a Chub.ai roleplay prose block for broken, escaped, spaced, or missing
+ * single-asterisk (*action*) formatting.
+ */
+export function findAsteriskIssues(text: string): string[] {
+  const issues = new Set<string>();
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+
+  if (/\\\*/.test(trimmed)) {
+    issues.add('Contains escaped asterisks (\\*) — Chub.ai will display literal backslashes instead of italics.');
+  }
+
+  const paragraphs = trimmed.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  for (const p of paragraphs) {
+    const cleanP = p.replace(/\\\*/g, '*');
+    // Convert bold **...** spans to placeholders while inspecting single italic *...* pairs
+    const noBold = cleanP.replace(/\*\*[^*\n]+?\*\*/g, (m) => {
+      const inner = m.slice(2, -2).trim();
+      if (inner.split(/\s+/).length >= 3) {
+        issues.add('Uses **double asterisks** for action prose — standard Chub.ai style uses single *asterisks*.');
+      }
+      return '';
+    });
+
+    const starIndices: number[] = [];
+    for (let i = 0; i < noBold.length; i += 1) {
+      if (noBold[i] === '*') starIndices.push(i);
+    }
+
+    if (starIndices.length % 2 === 1) {
+      issues.add('Unpaired/unclosed asterisk (*) detected — italics will leak across text on Chub.ai.');
+    }
+
+    // Inspect each actual paired *...* italic span (even -> odd)
+    for (let k = 0; k + 1 < starIndices.length; k += 2) {
+      const inner = noBold.slice(starIndices[k] + 1, starIndices[k + 1]);
+      if (!inner.trim()) {
+        issues.add('Contains empty asterisk pair (* *).');
+        continue;
+      }
+      if (/^[ \t]|[ \t]$/.test(inner)) {
+        issues.add('Space found right inside *asterisks* (e.g. "* smiles *") — breaks italic rendering on Chub.ai.');
+      }
+      if (/["“”][^"“”]*["“”]/.test(inner)) {
+        issues.add('Spoken dialogue is wrapped inside *asterisks* — keep "dialogue" plain outside action italics.');
+      }
+    }
+
+    // Detect plain un-asterisked narration sitting outside quotes & existing *...* pairs
+    const strippedForNarrationCheck = noBold.replace(/\*[^*]*\*/g, ' ').replace(/("[^"]*"|“[^”]*”)/g, ' ');
+    const strayPlainChunks = strippedForNarrationCheck
+      .split(/\s{2,}|(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter((s) => s && !/^\([^)]*\)$/.test(s) && s.split(/\s+/).length >= 3);
+    if (strayPlainChunks.length > 0 && starIndices.length % 2 === 0) {
+      issues.add('Narration text is missing *action asterisks* (wrap actions in single *asterisks*).');
+    }
+  }
+
+  return Array.from(issues);
+}
+
+/**
+ * Checks only {{char}} lines inside mes_example so <START> and {{user}} lines aren't flagged.
+ */
+export function findMesExampleAsteriskIssues(mesExample: string): string[] {
+  const issues = new Set<string>();
+  const lines = mesExample.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line === '<START>' || /^\{\{user\}\}\s*:/i.test(line)) continue;
+    const match = line.match(/^\{\{char\}\}\s*:\s*(.*)$/i);
+    if (match && match[1]) {
+      for (const issue of findAsteriskIssues(match[1])) {
+        issues.add(issue);
+      }
+    }
+  }
+  return Array.from(issues);
+}
+
+function normalizeNarrationSegment(seg: string): string {
+  const lead = seg.match(/^\s*/)?.[0] ?? '';
+  const trail = seg.match(/\s*$/)?.[0] ?? '';
+  const core = seg.trim();
+  if (!core) return seg;
+  // Leave bare punctuation, em-dashes, ellipses, parentheticals, or whitespace untouched
+  if (!/[A-Za-z0-9]/.test(core) || /^\([^)]*\)$/.test(core)) return seg;
+  return `${lead}*${core}*${trail}`;
+}
+
+/**
+ * Splits a plain line/paragraph around quoted spoken dialogue ("..." / “...”)
+ * and wraps only the narration segments outside quotes in single *asterisks*.
+ */
+function wrapNarrationOutsideQuotes(paragraph: string): string {
+  const parts = paragraph.split(/("[^"]*"|“[^”]*”)/g);
+  return parts
+    .map((part, idx) => {
+      if (!part) return '';
+      // Odd indices matched quoted dialogue — keep plain outside asterisks
+      if (idx % 2 === 1) return part;
+      return normalizeNarrationSegment(part);
+    })
+    .join('')
+    .replace(/\*\s*"/g, '* "')
+    .replace(/"\s*\*/g, '" *')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
+function wrapStrayNarrationSegments(paragraph: string): string {
+  const tokens = paragraph.split(/("[^"]*"|“[^”]*”|\*[^*]+\*|\u0000B[^\u0000]+\u0000)/g);
+  return tokens
+    .map((tok, idx) => {
+      if (!tok || idx % 2 === 1) return tok;
+      const lead = tok.match(/^\s*/)?.[0] ?? '';
+      const trail = tok.match(/\s*$/)?.[0] ?? '';
+      const core = tok.trim();
+      if (!core || /^\([^)]*\)$/.test(core)) return tok;
+      if (core.split(/\s+/).length >= 2 && /[A-Za-z0-9]/.test(core)) {
+        return `${lead}*${core}*${trail}`;
+      }
+      return tok;
+    })
+    .join('');
+}
+
+function formatSingleRoleplayParagraph(rawParagraph: string): string {
+  let p = rawParagraph.trim();
+  if (!p) return '';
+
+  // 1. Remove accidental escaped asterisks (\*) and triple+ asterisks
+  p = p.replace(/\\\*/g, '*');
+  p = p.replace(/\*{3,}/g, '*');
+
+  // 2. Remove empty asterisk pairs like "* *"
+  p = p.replace(/\*\s+\*/g, ' ');
+
+  // 3. Convert multi-word **bold action clauses** (3+ words) into single *italic actions*
+  p = p.replace(/\*\*([^*\n]+?)\*\*/g, (_full, inner: string) => {
+    const cleanInner = inner.trim();
+    if (!cleanInner) return '';
+    if (cleanInner.split(/\s+/).length >= 3) {
+      return `*${cleanInner}*`;
+    }
+    // Keep short 1-2 word bold emphasis intact using a temporary token
+    return `\u0000B${cleanInner}\u0000`;
+  });
+
+  // Remove any leftover orphan "**"
+  p = p.replace(/\*\*/g, '');
+
+  // 4. Handle paragraphs with zero single asterisks
+  if (!p.includes('*')) {
+    if (/["“”]/.test(p)) {
+      const rebuilt = wrapNarrationOutsideQuotes(p);
+      return rebuilt.replace(/\u0000B([^\u0000]+)\u0000/g, '**$1**');
+    }
+    if (p.split(/\s+/).length >= 2 && /[A-Za-z0-9]/.test(p)) {
+      return `*${p}*`.replace(/\u0000B([^\u0000]+)\u0000/g, '**$1**');
+    }
+    return p.replace(/\u0000B([^\u0000]+)\u0000/g, '**$1**');
+  }
+
+  // 5. Fix unpaired single asterisks BEFORE quote splitting
+  const starCount = (p.match(/\*/g) ?? []).length;
+  if (starCount % 2 === 1) {
+    // Common AI bug: "*He leans in "Hey."" -> close before the opening quote
+    if (p.startsWith('*') && /^[^*"]+["“]/.test(p.slice(1))) {
+      p = p.replace(/^(\*[^*"]*?)(\s+["“])/, (_m, action: string, quoteLead: string) => {
+        return `${action.trimEnd()}*${quoteLead}`;
+      });
+    } else if (/["”][ \t]+[^*"]+$/g.test(p) && p.lastIndexOf('*') < p.lastIndexOf('"')) {
+      p = p.replace(/(\*)$/, '');
+      p = wrapNarrationOutsideQuotes(p.replace(/\*/g, ''));
+    } else if (!p.endsWith('*')) {
+      p = `${p}*`;
+    } else if (!p.startsWith('*')) {
+      p = `*${p}`;
+    }
+  }
+
+  // 6. Clean every paired *...* span: unwrap quotes inside, trim inner spaces, split mixed action+dialogue
+  p = p.replace(/\*([^*]+)\*/g, (_full, inner: string) => {
+    const trimmedInner = inner.trim();
+    if (!trimmedInner) return '';
+    // If purely quoted dialogue inside asterisks (*"Hello."*), strip the asterisks
+    if (/^["“][^"”]*["”]$/.test(trimmedInner)) {
+      return trimmedInner;
+    }
+    // If narration + dialogue are mixed inside the same *...* pair, split cleanly
+    if (/["“”]/.test(trimmedInner)) {
+      return wrapNarrationOutsideQuotes(trimmedInner);
+    }
+    return `*${trimmedInner}*`;
+  });
+
+  // 6b. Wrap any leftover plain multi-word narration outside quotes & existing *...* pairs
+  p = wrapStrayNarrationSegments(p);
+
+  // 7. Clean spacing around quotes/asterisks and restore short **emphasis**
+  p = p
+    .replace(/([*"“”])\s+(["“])/g, '$1 $2')
+    .replace(/(\*["“])/g, (m) => `${m[0]} ${m[1]}`)
+    .replace(/(["”]\*)/g, (m) => `${m[0]} ${m[1]}`)
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\u0000B([^\u0000]+)\u0000/g, '**$1**')
+    .trim();
+
+  // Final safety check: ensure odd single asterisk can never survive
+  const finalSingleCount = (p.replace(/\*\*/g, '').match(/\*/g) ?? []).length;
+  if (finalSingleCount % 2 === 1) {
+    p = `${p}*`;
+  }
+
+  return p;
+}
+
+/**
+ * Formats Chub.ai roleplay prose (first_mes / alternate_greetings) to use proper
+ * balanced single *action* asterisks with plain "spoken dialogue" outside asterisks.
+ */
+export function formatChubAsterisks(text: string): string {
+  if (!text.trim()) return text;
+  const paragraphs = text.replace(/\r\n/g, '\n').split(/\n\s*\n/);
+  return paragraphs
+    .map((p) => {
+      // Preserve intentional single newlines inside a paragraph by formatting each line cleanly
+      const lines = p.split('\n');
+      if (lines.length > 1) {
+        return lines.map((line) => formatSingleRoleplayParagraph(line)).filter(Boolean).join('\n');
+      }
+      return formatSingleRoleplayParagraph(p);
+    })
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/**
+ * Formats {{char}}: dialogue lines inside mes_example while keeping <START> and {{user}}: intact.
+ */
+export function formatChubMesExampleAsterisks(mesExample: string): string {
+  if (!mesExample.trim()) return mesExample;
+  return mesExample
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((rawLine) => {
+      const trimmed = rawLine.trim();
+      if (!trimmed) return '';
+      if (trimmed === '<START>' || /^\{\{user\}\}\s*:/i.test(trimmed)) {
+        return trimmed;
+      }
+      const charMatch = rawLine.match(/^(\{\{char\}\}\s*:\s*)(.*)$/i);
+      if (charMatch) {
+        const prefix = charMatch[1].replace(/\s*$/, ' ');
+        const body = charMatch[2].trim();
+        if (!body) return prefix.trimEnd();
+        return `${prefix}${formatSingleRoleplayParagraph(body)}`;
+      }
+      return formatSingleRoleplayParagraph(trimmed);
+    })
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * Applies proper Chub.ai *action* asterisk formatting across first_mes,
+ * alternate_greetings, and mes_example on a ChubCardV2 object.
+ */
+export function formatChubCardAsterisks(card: ChubCardV2): {
+  card: ChubCardV2;
+  fixedFields: string[];
+} {
+  const d = card.data;
+  const fixedFields: string[] = [];
+
+  const nextFirstMes = d.first_mes.trim() ? formatChubAsterisks(d.first_mes) : d.first_mes;
+  if (nextFirstMes !== d.first_mes) {
+    fixedFields.push('first_mes');
+  }
+
+  let altChanged = false;
+  const nextAltGreetings = d.alternate_greetings.map((g) => {
+    if (!g.trim()) return g;
+    const formatted = formatChubAsterisks(g);
+    if (formatted !== g) altChanged = true;
+    return formatted;
+  });
+  if (altChanged) {
+    fixedFields.push('alternate_greetings');
+  }
+
+  const nextMesExample = d.mes_example.trim()
+    ? formatChubMesExampleAsterisks(d.mes_example)
+    : d.mes_example;
+  if (nextMesExample !== d.mes_example) {
+    fixedFields.push('mes_example');
+  }
+
+  return {
+    fixedFields,
     card: {
-      spec: 'chara_card_v2',
-      spec_version: '2.0',
+      ...card,
       data: {
         ...d,
-        name,
-        description,
-        personality,
-        scenario,
-        first_mes: firstMes,
-        mes_example: mesExample,
-        creator_notes: creatorNotes,
-        system_prompt: systemPrompt,
-        post_history_instructions: postHistory,
-        alternate_greetings: alternateGreetings,
-        ...(characterBook ? { character_book: characterBook } : {}),
-        tags,
-        creator: d.creator.trim() || 'VannaTechnically.ai',
-        character_version: d.character_version.trim() || '2.0',
-        extensions: d.extensions ?? {},
+        first_mes: nextFirstMes,
+        alternate_greetings: nextAltGreetings,
+        mes_example: nextMesExample,
       },
     },
   };

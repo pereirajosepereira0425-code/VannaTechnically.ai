@@ -28,6 +28,7 @@ import type {
 import {
   SEEDED_LOREBOOK_ENTRIES,
   extractResearchKeywords,
+  mergeMissingSeededLorebookEntries,
   upsertLorebookEntry,
 } from './utils/lorebook';
 import { buildScreenshotFilename } from './utils/webScout';
@@ -64,7 +65,7 @@ function loadLorebook(): LorebookMemoryEntry[] {
     if (!Array.isArray(parsed) || parsed.length === 0) {
       return SEEDED_LOREBOOK_ENTRIES;
     }
-    return parsed;
+    return mergeMissingSeededLorebookEntries(parsed);
   } catch {
     return SEEDED_LOREBOOK_ENTRIES;
   }
@@ -825,6 +826,7 @@ export default function App() {
           {activeView === 'chub' && (
             <ChubStudioView
               settings={settings}
+              lorebook={lorebook}
               importedJson={importedChubJson}
               onConsumeImportedJson={() => setImportedChubJson(null)}
             />

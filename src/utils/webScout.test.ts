@@ -97,6 +97,8 @@ test('extractFirstUrlFromText and clampScoutPages behave cleanly', () => {
   assert.equal(extractFirstUrlFromText('check http://127.0.0.1:3000'), null);
   assert.equal(clampScoutPages(0), 1);
   assert.equal(clampScoutPages(3), 3);
-  assert.equal(clampScoutPages(99), 5);
+  assert.equal(clampScoutPages(99), 99);
+  assert.equal(clampScoutPages(12.8), 12);
+  assert.equal(clampScoutPages('invalid'), 1);
   assert.match(buildScreenshotFilename('https://example.com/docs/intro', 1), /example\.com_docs_intro_2\.png$/);
 });

@@ -1,4 +1,4 @@
-import type { LengthEvaluation } from '../types';
+import type { LengthEvaluation } from '../types.ts';
 
 export const MIN_CHAR_FLOOR = 0;
 export const MAX_CHAR_CEILING = 12000;
